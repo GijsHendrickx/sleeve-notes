@@ -29,7 +29,8 @@ Voorstel op basis van afhankelijkheden, okt 2026. Kernidee: **eerst de app veili
 - **Per-side stickers** as an option, for 12" singles where the sleeve has two visible faces.
 
 ## On correctness
-- **Snapshot test on the PDF**: render one fixed input through `sleeve-notes render`, diff against a known-good PNG. The scraper-driven sources also deserve unit tests on their HTML parser (songbpm especially — it's the one most likely to silently break).
+- **Snapshot test on the PDF**: render one fixed input through `sleeve-notes render`, diff against a known-good PNG. The scraper-driven sources also deserve unit tests on their HTML parser.
+  - ~~SongBPM~~ — done (Dec 2026): `webapp/records/tests_songbpm_parser.py`, on handwritten HTML, so it does not notice when songbpm.com changes its pages. The parser bugs it found are still open; they are the `expectedFailure` tests in that file.
 
 ## Rendering engine
 - Different designs → uitgewerkt in "Stickerontwerp" hieronder
@@ -118,7 +119,8 @@ Twee gevallen waar de huidige layout de leesbaarheidsgarantie nu al breekt. Ze h
   - *Challenge:* niet "eerst waarschuwen". Volgens het uitgangspunt bovenaan is een waarschuwing alleen niet genoeg, dus moet stap 3 die combinatie onmogelijk maken.
 - ~~**De kopregel (artiest en releasetitel) krimpt niet.**~~ — **gedaan (29 dec 2026).** Hij stond vast op 11 en 9 pt en eindigde op "…" als hij te lang was. Nu krimpt elke regel apart, in stappen van 0,5 pt, tot een ondergrens van 7 pt (`HEADER_FONT_FLOOR`): één punt boven de nummers, want de kopregel zegt welke plaat het is. Pas wat op 7 pt nog niet past eindigt op "…", en dat blijft gemeld via `header_truncated`. "Age Of Love 15 Years Anniversary Vinyl Sampler 1/3" met `[A·B]` past nu op de standaardmaat, op 8 pt. Kopregels die al pasten zijn niet veranderd en de tracklijst verschuift niet.
   - *Nog open:* op het vel 3 × 7 is die titel op 7 pt nog steeds te lang en wordt hij afgekapt. Een tweede kopregel zou dat oplossen, maar duwt de tracklijst omlaag, dus dat hoort bij het design-werk van punt 2.
-- **Een lege duurkolom kost nog steeds ruimte.** Romanthony heeft op Discogs geen duur per nummer, toch houdt de layout die kolom vrij. Die breedte teruggeven aan de titel zou terugloop vaak voorkomen. Klein, maar het verandert per plaat de uitlijning van de kolommen, dus het is een ontwerpkeuze.
+- ~~**Een lege duurkolom kost nog steeds ruimte.**~~ — **gedaan (29 dec 2026).** Heeft geen enkel nummer op een sticker een duur, dan gaat die breedte naar de titel. Romanthony past daardoor op 96 × 50,8 mm zonder tweede regel. Het geldt per sticker, niet per plaat: bij een plaat over meerdere stickers kan de ene de kolom hebben en de andere niet. Stickers met minstens één duur blijven precies gelijk. De prijs is bewust gekozen: de titelkolom is niet meer op elke sticker even breed. De metingen op de eigen collectie hierboven zijn van vóór deze wijziging.
+  - *Nog open:* staat de duur uit (`show_duration=False`) op een plaat die wél duren heeft, dan blijft de kolom gereserveerd.
 
 ### Volgorde binnen dit blok
 1. Hoes-preview (punt 1) en de contrastcheck: klein, en staat los van de rest.

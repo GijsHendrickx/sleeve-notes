@@ -258,20 +258,30 @@ def label_for_track(t: dict, compilation: bool, release_artist: str) -> str:
     return title
 
 
+def has_durations(sides_map: dict[str, list[dict]]) -> bool:
+    """Whether any track on this one sticker has a duration to print."""
+    return any((t.get("duration") or "").strip() for tracks in sides_map.values() for t in tracks)
+
+
 def column_widths(
-    track_font: float, inner_w: float, positions: list[str] | tuple[str, ...] = ()
+    track_font: float,
+    inner_w: float,
+    positions: list[str] | tuple[str, ...] = (),
+    *,
+    with_duration: bool = True,
 ) -> tuple[float, float, float, float, float]:
     """Return (pos, middle, duration, key, bpm) column widths.
 
     The position column is at least as wide as "AA1" (so ordinary stickers
     keep their alignment) and grows to the widest position on the sticker:
     vinyl uses AAA1 and longer, and a fixed width drew those over the title.
+    Without durations on the sticker that column is 0 and the title gets it.
     """
     bpm_size = bpm_font_for(track_font)
     bpm_digits_w = stringWidth("888", "Helvetica-Bold", bpm_size)
     bpm_col_w = bpm_digits_w + bpm_size * 0.6 + 2
     key_col_w = stringWidth("12B", "Helvetica-Bold", track_font) + 4
-    dur_col_w = stringWidth("88:88", "Helvetica", track_font) + 4
+    dur_col_w = stringWidth("88:88", "Helvetica", track_font) + 4 if with_duration else 0.0
     pos_col_w = max(
         stringWidth(p, "Courier-Bold", track_font) for p in (POS_MIN_SAMPLE, *positions)
     ) + 4
@@ -363,6 +373,10 @@ def fit_tracks(
     Wrapping happens at the floor, not at a larger size, so a longer title
     never gets bigger text than a shorter one: the result is monotone and
     the same rule holds on every sticker.
+
+    A sticker on which no track has a duration gives that column's width to
+    the title. This looks at the data, not at the duration toggle, and at
+    this sticker only: another sticker of the same release may differ.
     """
     ordered = [t for side in sorted(sides_map) for t in sides_map[side]]
     side_count = len(sides_map) if show_sides else 0
@@ -371,8 +385,12 @@ def fit_tracks(
     if not show_track_title:
         labels = ["" for _ in labels]
 
+    with_duration = has_durations(sides_map)
+
     def columns(size: float) -> tuple[float, float]:
-        pos_col_w, middle_w, _, _, _ = column_widths(size, inner_w, positions)
+        pos_col_w, middle_w, _, _, _ = column_widths(
+            size, inner_w, positions, with_duration=with_duration
+        )
         if not show_sides:
             return 0.0, middle_w + pos_col_w
         return pos_col_w, middle_w
@@ -604,7 +622,9 @@ def draw_sticker(
     track_font = fit.font
     bpm_size = bpm_font_for(track_font)
     line_h = track_font * LINE_GAP
-    _, _, dur_col_w, key_col_w, bpm_col_w = column_widths(track_font, inner_w)
+    # Only the key and BPM widths: the title column, which depends on the
+    # positions and durations on this sticker, is fit_tracks' decision.
+    _, _, _, key_col_w, bpm_col_w = column_widths(track_font, inner_w)
     pos_col_w = fit.pos_col_w
     set_titles = iter(fit.tracks)
 
