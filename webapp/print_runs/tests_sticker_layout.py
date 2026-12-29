@@ -5,6 +5,9 @@ render of the collection broke it: Angelic's AAA1 drawn over the title,
 and Romanthony's remix names cut off with "…" at the smallest font.
 """
 
+import json
+from pathlib import Path
+
 from django.test import SimpleTestCase
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
@@ -41,6 +44,32 @@ ROMANTHONY = {
 }
 
 
+# The one release in the owner's collection whose header was cut at the
+# default size; the tracks are placeholders that split it over two stickers.
+AGE_OF_LOVE = {
+    "id": 1,
+    "artist": "Various",
+    "title": "Age Of Love 15 Years Anniversary Vinyl Sampler 1/3",
+    "compilation": True,
+    "rpm": ["33⅓"],
+    "tracks": [
+        {"position": f"{side}{n}", "artist": "Age Of Love", "title": "The Age Of Love", "duration": "6:30"}
+        for side in "ABCD" for n in (1, 2)
+    ],
+}
+
+# Headers that fit at full size. Every track has a duration, so the golden
+# file only pins the header and an ordinary track block.
+FITTING_HEADERS = {
+    "plain": ANGELIC,
+    "split": {**AGE_OF_LOVE, "title": "Age Of Love", "rpm": ["33⅓", "45"]},
+    # Without its suffix this title only just fits: 211.6 of the 215.4 pt.
+    "just_fits": {**ANGELIC, "title": AGE_OF_LOVE["title"]},
+    "no_rpm": {**ANGELIC, "artist": "Romanthony Presents Naida", "rpm": []},
+}
+GOLDEN = Path(__file__).parent / "testdata" / "stickers_fitting_headers.json"
+
+
 class RecordingDrawer:
     def __init__(self):
         self.texts: list[dict] = []
@@ -63,6 +92,50 @@ def draw(release, layout=None, **kw):
     return drawer, fit
 
 
+class FullRecordingDrawer:
+    """Every drawing call with all its arguments, as comparable text."""
+
+    def __init__(self):
+        self.calls: list[str] = []
+
+    def __getattr__(self, name):
+        def record(*args, **kw):
+            values = [*args, *(f"{k}={self._fmt(v)}" for k, v in sorted(kw.items()))]
+            self.calls.append(" ".join([name, *map(self._fmt, values)]))
+        return record
+
+    @staticmethod
+    def _fmt(value):
+        return f"{value:.3f}" if isinstance(value, float) else str(value)
+
+
+def full_output(release, layout):
+    bpm = {
+        t["position"]: {"bpm": 138, "key_camelot": "8A", "bpm_confidence": "high"}
+        for t in release["tracks"][::2]
+    }
+    drawer = FullRecordingDrawer()
+    L.draw_sticker_pages(drawer, [release], {release["id"]: bpm}, layout, lambda page: None)
+    return drawer.calls
+
+
+def header_lines(release, layout=None, **kw):
+    """The artist and title line drawn on a release's first sticker, the fit, and the drawer."""
+    layout = layout or L.derive_layout()
+    drawer = RecordingDrawer()
+    sides = L.split_release_into_stickers(release)
+    fit = L.draw_sticker(drawer, 0.0, 0.0, release, sides[0], {}, layout, len(sides), **kw)
+    top = layout.sticker_h - L.PAD_Y
+    artist_y = top - L.HEADER_ARTIST_PT
+    by_y = {round(t["y"], 3): t for t in drawer.texts if t["anchor"] == "start"}
+    return (
+        by_y.get(round(artist_y, 3)),
+        by_y.get(round(artist_y - L.HEADER_TITLE_PT - 1, 3)),
+        fit,
+        drawer,
+    )
+
+
 def track_rows(drawer, layout=None):
     """Position texts and title lines: everything drawn below the header."""
     layout = layout or L.derive_layout()
@@ -73,6 +146,67 @@ def track_rows(drawer, layout=None):
         if t["font"] == "Helvetica" and t["anchor"] == "start" and t["y"] < below_header
     ]
     return positions, titles
+
+
+class HeaderFitTests(SimpleTestCase):
+    maxDiff = None
+
+    def test_fitting_headers_draw_exactly_what_they_did_before(self):
+        """The golden file was recorded with the engine from before header
+        shrinking (commit a21f29b), so this compares against real old output."""
+        golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
+        self.assertEqual(set(golden), set(FITTING_HEADERS))
+        for name, release in FITTING_HEADERS.items():
+            with self.subTest(name):
+                self.assertEqual(full_output(release, L.derive_layout()), golden[name])
+
+    def test_long_title_shrinks_instead_of_being_cut(self):
+        artist, title, fit, _ = header_lines(AGE_OF_LOVE)
+        self.assertEqual(title["text"], f"{AGE_OF_LOVE['title']}  [A·B]")
+        self.assertEqual(title["size"], 8.0)
+        self.assertEqual(artist["size"], L.HEADER_ARTIST_PT)
+        self.assertEqual(fit.header_truncated, ())
+        self.assertTrue(fit.lossless)
+        self.assertFalse(fit.uses_fallback)
+
+    def test_long_artist_shrinks_and_stays_clear_of_the_rpm(self):
+        release = {**ANGELIC, "artist": "Romanthony Presents Naida And The Others"}
+        artist, title, fit, drawer = header_lines(release)
+        self.assertEqual(artist["text"], release["artist"])
+        self.assertLess(artist["size"], L.HEADER_ARTIST_PT)
+        self.assertGreaterEqual(artist["size"], L.HEADER_FONT_FLOOR)
+        self.assertEqual(title["size"], L.HEADER_TITLE_PT)
+        self.assertTrue(fit.lossless)
+        rpm = next(t for t in drawer.texts if t["text"] == "33 1/3")
+        rpm_left = rpm["x"] - stringWidth(rpm["text"], rpm["font"], rpm["size"])
+        artist_right = artist["x"] + stringWidth(artist["text"], artist["font"], artist["size"])
+        self.assertLess(artist_right, rpm_left)
+
+    def test_cut_only_at_the_floor_and_reported(self):
+        release = {**ANGELIC, "artist": "Endless Artist " * 10, "title": "Endless Title " * 10}
+        artist, title, fit, _ = header_lines(release)
+        for line in (artist, title):
+            self.assertEqual(line["size"], L.HEADER_FONT_FLOOR)
+            self.assertTrue(line["text"].endswith("…"))
+        self.assertEqual(fit.header_truncated, ("artist", "title"))
+        self.assertTrue(fit.uses_fallback)
+        self.assertFalse(fit.lossless)
+
+    def test_hidden_header_lines_never_count_as_cut(self):
+        release = {**ANGELIC, "artist": "Endless Artist " * 10, "title": "Endless Title " * 10}
+        _, _, fit, _ = header_lines(release, show_artist=False, show_title=False)
+        self.assertEqual(fit.header_truncated, ())
+
+    def test_track_block_does_not_move_when_the_header_shrinks(self):
+        def below_header(release):
+            _, _, _, drawer = header_lines(release)
+            return drawer.texts[3:]  # after the RPM, artist and title
+
+        short = {**AGE_OF_LOVE, "title": "Age Of Love"}
+        self.assertEqual(below_header(AGE_OF_LOVE), below_header(short))
+
+    def test_header_floor_is_not_below_the_track_floor(self):
+        self.assertGreaterEqual(L.HEADER_FONT_FLOOR, L.TRACK_FONT_FLOOR)
 
 
 class PositionColumnTests(SimpleTestCase):
