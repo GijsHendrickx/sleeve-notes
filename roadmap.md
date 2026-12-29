@@ -29,7 +29,8 @@ Voorstel op basis van afhankelijkheden, okt 2026. Kernidee: **eerst de app veili
 - **Per-side stickers** as an option, for 12" singles where the sleeve has two visible faces.
 
 ## On correctness
-- **Snapshot test on the PDF**: render one fixed input through `sleeve-notes render`, diff against a known-good PNG. The scraper-driven sources also deserve unit tests on their HTML parser (songbpm especially — it's the one most likely to silently break).
+- **Snapshot test on the PDF**: render one fixed input through `sleeve-notes render`, diff against a known-good PNG. The scraper-driven sources also deserve unit tests on their HTML parser.
+  - ~~SongBPM~~ — done (Dec 2026): `webapp/records/tests_songbpm_parser.py`, on handwritten HTML, so it does not notice when songbpm.com changes its pages. The parser bugs it found are still open; they are the `expectedFailure` tests in that file.
 
 ## Rendering engine
 - Different designs → uitgewerkt in "Stickerontwerp" hieronder

@@ -43,4 +43,6 @@ jobs:
         working-directory: webapp
         run: python manage.py test
       - name: Known vulnerabilities
-        run: pip-audit --progress-spinner off
+        # CVE-2026-137940: Pillow's ImageMath, which nothing here uses. No fixed
+        # release as of 13.0.0; drop the ignore once there is one.
+        run: pip-audit --progress-spinner off --ignore-vuln CVE-2026-137940
