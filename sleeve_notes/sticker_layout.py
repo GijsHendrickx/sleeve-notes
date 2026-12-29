@@ -44,6 +44,10 @@ DISCOGS_RELEASE_URL = "https://www.discogs.com/release/{id}"
 
 HEADER_ARTIST_PT = 11.0
 HEADER_TITLE_PT = 9.0
+# A header line that is too wide shrinks down to this size before it is cut.
+# One point above the track floor: the header identifies the record.
+HEADER_FONT_FLOOR = 7.0
+HEADER_FONT_STEP = 0.5
 SIDE_LABEL_PT = 8.0
 BPM_FONT_PT_MAX = 13.0
 BPM_TO_TRACK_RATIO = 1.5
@@ -179,6 +183,20 @@ def ellipsize(text: str, max_w: float, font_name: str, font_size: float) -> str:
     while text and stringWidth(text + ellipsis, font_name, font_size) > max_w:
         text = text[:-1]
     return (text.rstrip() + ellipsis) if text else ellipsis
+
+
+def fit_header_line(
+    text: str, max_w: float, font_name: str, max_size: float
+) -> tuple[str, float]:
+    """Return ``(line, size)``: the largest size at which ``text`` fits.
+
+    Steps down from ``max_size`` to ``HEADER_FONT_FLOOR``; only what is still
+    too wide at the floor ends in "…".
+    """
+    size = max_size
+    while size > HEADER_FONT_FLOOR and stringWidth(text, font_name, size) > max_w:
+        size = max(HEADER_FONT_FLOOR, size - HEADER_FONT_STEP)
+    return ellipsize(text, max_w, font_name, size), size
 
 
 def wrap_text(
@@ -417,6 +435,8 @@ class StickerFit:
     Returned so callers can surface stickers that run on the fallback
     (step 3's "platen die op de terugval draaien") without re-deriving
     the layout. ``lossless`` is the readability promise: nothing was cut.
+    ``header_truncated`` names the header lines cut at ``HEADER_FONT_FLOOR``;
+    a header that only shrank lost nothing and is not a fallback.
     """
     tracks: TrackFit | None
     header_truncated: tuple[str, ...] = field(default=())
@@ -562,8 +582,14 @@ def draw_sticker(
         title_text_w = header_inner_w - rpm_bot_w - 4
 
     artist_full = header_artist or "V/A"
-    artist_line = ellipsize(artist_full, artist_text_w, "Helvetica-Bold", HEADER_ARTIST_PT)
-    title_line = ellipsize(title_text, title_text_w, "Helvetica", HEADER_TITLE_PT)
+    # Baselines and HEADER_H stay put when a line shrinks, so the track block
+    # never moves because of a long header.
+    artist_line, artist_size = fit_header_line(
+        artist_full, artist_text_w, "Helvetica-Bold", HEADER_ARTIST_PT
+    )
+    title_line, title_size = fit_header_line(
+        title_text, title_text_w, "Helvetica", HEADER_TITLE_PT
+    )
     header_truncated = tuple(
         name
         for name, shown, full, visible in (
@@ -576,12 +602,12 @@ def draw_sticker(
     if show_artist:
         drawer.text(
             inner_x, artist_baseline, artist_line,
-            font="Helvetica-Bold", size=HEADER_ARTIST_PT, color=BLACK,
+            font="Helvetica-Bold", size=artist_size, color=BLACK,
         )
     if show_title:
         drawer.text(
             inner_x, title_baseline, title_line,
-            font="Helvetica", size=HEADER_TITLE_PT, color=BLACK,
+            font="Helvetica", size=title_size, color=BLACK,
         )
 
     if not side_labels:
