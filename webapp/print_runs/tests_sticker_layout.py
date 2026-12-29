@@ -5,6 +5,8 @@ render of the collection broke it: Angelic's AAA1 drawn over the title,
 and Romanthony's remix names cut off with "…" at the smallest font.
 """
 
+from pathlib import Path
+
 from django.test import SimpleTestCase
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
@@ -38,6 +40,12 @@ ROMANTHONY = {
         {"position": "B1", "title": "Do You Think You Can Love Me (Tru-Skool Vocal #14)", "duration": ""},
         {"position": "B2", "title": "Do You Think You Can Love Me (DJ MK Vocal #66)", "duration": ""},
     ],
+}
+
+# One made-up duration, so the column exists and titles have less room.
+ROMANTHONY_TIMED = {
+    **ROMANTHONY,
+    "tracks": [{**t, "duration": "6:30" if t["position"] == "B2" else ""} for t in ROMANTHONY["tracks"]],
 }
 
 
@@ -108,11 +116,11 @@ class LongTitleTests(SimpleTestCase):
         self.assertGreaterEqual(fit.tracks.font, L.TRACK_FONT_FLOOR)
 
     def test_wraps_instead_of_cutting_off(self):
-        drawer, fit = draw(ROMANTHONY)
+        drawer, fit = draw(ROMANTHONY_TIMED)
         _, titles = track_rows(drawer)
         drawn = " ".join(t["text"] for t in titles)
         self.assertNotIn("…", drawn)
-        for track in ROMANTHONY["tracks"]:
+        for track in ROMANTHONY_TIMED["tracks"]:
             self.assertIn(track["title"], drawn)
         self.assertTrue(fit.tracks.wrapped)
         self.assertEqual(fit.tracks.truncated, ())
@@ -121,7 +129,7 @@ class LongTitleTests(SimpleTestCase):
 
     def test_wrapped_lines_stay_inside_the_title_column_and_the_sticker(self):
         layout = L.derive_layout()
-        drawer, fit = draw(ROMANTHONY, layout)
+        drawer, fit = draw(ROMANTHONY_TIMED, layout)
         _, titles = track_rows(drawer, layout)
         left = titles[0]["x"]
         for t in titles:
@@ -133,7 +141,7 @@ class LongTitleTests(SimpleTestCase):
         self.assertLessEqual(max(t["x"] for t in titles), layout.sticker_w)
 
     def test_svg_preview_shows_the_same_lines(self):
-        svg = "".join(render_release_stickers_svg(ROMANTHONY, {}, L.derive_layout()))
+        svg = "".join(render_release_stickers_svg(ROMANTHONY_TIMED, {}, L.derive_layout()))
         self.assertNotIn("…", svg)
         self.assertIn("#40)", svg)
 
@@ -163,6 +171,116 @@ class LongTitleTests(SimpleTestCase):
     def test_hidden_titles_never_count_as_cut(self):
         _, fit = draw(ROMANTHONY, show_track_title=False)
         self.assertFalse(fit.uses_fallback)
+
+
+class EmptyDurationColumnTests(SimpleTestCase):
+    KEYS = {t["position"]: {"bpm": 128, "key_camelot": "12B"} for t in ROMANTHONY["tracks"]}
+
+    def test_the_title_gets_exactly_the_duration_column(self):
+        for size in L.TRACK_FONT_CANDIDATES:
+            pos, middle, dur, key, bpm = L.column_widths(size, 250)
+            pos2, middle2, dur2, key2, bpm2 = L.column_widths(size, 250, with_duration=False)
+            self.assertEqual((pos2, dur2, key2, bpm2), (pos, 0.0, key, bpm))
+            self.assertAlmostEqual(middle2, middle + dur)
+
+    def test_titles_no_longer_wrap_for_an_empty_column(self):
+        _, timed = draw(ROMANTHONY_TIMED)
+        _, fit = draw(ROMANTHONY)
+        self.assertEqual(timed.tracks.wrapped, ("A1",))
+        self.assertEqual(fit.tracks.wrapped, ())
+        self.assertFalse(fit.uses_fallback)
+
+    def test_wider_titles_stay_clear_of_the_key(self):
+        layout = L.derive_layout()
+        drawer = RecordingDrawer()
+        L.draw_sticker(
+            drawer, 0.0, 0.0, ROMANTHONY, L.group_tracks_by_side(ROMANTHONY["tracks"]),
+            self.KEYS, layout,
+        )
+        _, titles = track_rows(drawer, layout)
+        keys = [t for t in drawer.texts if t["text"] == "12B"]
+        self.assertEqual(len(keys), len(titles))
+        key_left = keys[0]["x"] - stringWidth("12B", keys[0]["font"], keys[0]["size"])
+        for t in titles:
+            self.assertLess(t["x"] + stringWidth(t["text"], t["font"], t["size"]), key_left)
+
+    def test_decided_per_sticker_not_per_release(self):
+        release = {
+            **ROMANTHONY,
+            "tracks": ROMANTHONY_TIMED["tracks"]
+            + [{**t, "position": t["position"].translate(str.maketrans("AB", "CD"))}
+               for t in ROMANTHONY["tracks"]],
+        }
+        stickers = L.split_release_into_stickers(release)
+        self.assertEqual([sorted(s) for s in stickers], [["A", "B"], ["C", "D"]])
+        layout = L.derive_layout()
+        timed, untimed = (
+            L.draw_sticker(RecordingDrawer(), 0.0, 0.0, release, s, {}, layout, 2).tracks
+            for s in stickers
+        )
+        self.assertEqual(timed, draw(ROMANTHONY_TIMED)[1].tracks)
+        self.assertEqual(untimed.middle_w, draw(ROMANTHONY)[1].tracks.middle_w)
+        self.assertGreater(untimed.middle_w, timed.middle_w)
+
+
+class LoggingDrawer:
+    """Writes every drawing call, with all its arguments, as one line."""
+
+    def __init__(self):
+        self.lines: list[str] = []
+
+    def __getattr__(self, name):
+        def call(*args, **kw):
+            values = [*args, *(f"{k}={self._fmt(v)}" for k, v in sorted(kw.items()))]
+            self.lines.append(" | ".join([name, *map(self._fmt, values)]))
+        return call
+
+    @staticmethod
+    def _fmt(value):
+        return f"{value:.2f}" if isinstance(value, float) else str(value)
+
+
+def stickers_with_durations_log() -> str:
+    bpm = {
+        "A1": {"bpm": 138, "key_camelot": "8A", "bpm_confidence": "high"},
+        "A2": {"bpm": 92, "key_camelot": "12B", "bpm_confidence": "single"},
+    }
+    default, small = L.derive_layout(), L.derive_layout(70, 42.4)
+    lines: list[str] = []
+    for name, release, layout, options in (
+        ("every track timed", ANGELIC, default, {}),
+        ("one track timed, title wraps", ROMANTHONY_TIMED, default, {}),
+        ("small sticker, titles cut", ROMANTHONY_TIMED, small, {"qr": False, "show_rpm": False}),
+        ("duration toggle off", ROMANTHONY_TIMED, default, {"show_duration": False}),
+        ("no side labels", ROMANTHONY_TIMED, default, {"show_sides": False}),
+    ):
+        drawer = LoggingDrawer()
+        fit = L.draw_sticker(
+            drawer, 0.0, 0.0, release, L.group_tracks_by_side(release["tracks"]), bpm, layout,
+            **options,
+        )
+        lines += [f"# {name}", *drawer.lines]
+        lines.append(
+            f"fit | wrapped={fit.tracks.wrapped} | truncated={fit.tracks.truncated}"
+            f" | overflows={fit.tracks.overflows} | header={fit.header_truncated}"
+        )
+    return "\n".join(lines) + "\n"
+
+
+class StickersWithDurationsUnchangedTests(SimpleTestCase):
+    """The expected file was written by the layout code of a21f29b, before the
+    empty duration column was given away. After a deliberate layout change,
+    write ``stickers_with_durations_log()`` to it again and review the diff.
+    """
+
+    EXPECTED = Path(__file__).parent / "testdata" / "stickers_with_durations.txt"
+
+    def test_full_output_is_the_same_as_before(self):
+        self.maxDiff = None
+        self.assertEqual(
+            stickers_with_durations_log().splitlines(),
+            self.EXPECTED.read_text(encoding="utf-8").splitlines(),
+        )
 
 
 class WrapTextTests(SimpleTestCase):

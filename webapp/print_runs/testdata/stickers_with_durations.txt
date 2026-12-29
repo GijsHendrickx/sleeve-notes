@@ -1,0 +1,131 @@
+# every track timed
+rect | 0.00 | 0.00 | 272.13 | 144.00 | stroke=#888888 | stroke_width=0.20
+qr | 229.61 | 101.48 | 39.69 | https://www.discogs.com/release/14893
+text | 225.35 | 125.06 | 33 1/3 | anchor=end | color=#888888 | font=Helvetica | size=9.00
+text | 9.92 | 125.06 | Angelic | color=#000000 | font=Helvetica-Bold | size=11.00
+text | 9.92 | 115.06 | It's My Turn | color=#000000 | font=Helvetica | size=9.00
+text | 9.92 | 91.48 | A-SIDE | color=#888888 | font=Helvetica-Bold | size=8.00
+text | 9.92 | 78.48 | A1 | color=#000000 | font=Courier-Bold | size=10.00
+text | 37.92 | 78.48 | It's My Turn (Rank 1 Mix) | color=#000000 | font=Helvetica | size=10.00
+text | 204.38 | 78.48 | 7:58 | anchor=end | color=#888888 | font=Helvetica | size=10.00
+text | 228.72 | 78.48 | 8A | anchor=end | color=#000000 | font=Helvetica-Bold | size=10.00
+text | 262.20 | 78.48 | 138 | anchor=end | color=#000000 | font=Helvetica-Bold | size=13.00
+circle | 236.18 | 83.03 | 2.34 | fill=#000000
+text | 9.92 | 64.98 | A2 | color=#000000 | font=Courier-Bold | size=10.00
+text | 37.92 | 64.98 | It's My Turn (Ariel Mix) | color=#000000 | font=Helvetica | size=10.00
+text | 204.38 | 64.98 | 7:35 | anchor=end | color=#888888 | font=Helvetica | size=10.00
+text | 228.72 | 64.98 | 12B | anchor=end | color=#000000 | font=Helvetica-Bold | size=10.00
+text | 262.20 | 64.98 | 92 | anchor=end | color=#000000 | font=Helvetica-Bold | size=13.00
+text | 9.92 | 51.48 | AA1 | color=#000000 | font=Courier-Bold | size=10.00
+text | 37.92 | 51.48 | It's My Turn (4 Strings Mix) | color=#000000 | font=Helvetica | size=10.00
+text | 204.38 | 51.48 | 8:04 | anchor=end | color=#888888 | font=Helvetica | size=10.00
+rect | 230.72 | 50.18 | 31.48 | 10.66 | stroke=#888888 | stroke_width=0.40
+text | 9.92 | 37.98 | AAA1 | color=#000000 | font=Courier-Bold | size=10.00
+text | 37.92 | 37.98 | It's My Turn (Original Mix) | color=#000000 | font=Helvetica | size=10.00
+text | 204.38 | 37.98 | 7:59 | anchor=end | color=#888888 | font=Helvetica | size=10.00
+rect | 230.72 | 36.68 | 31.48 | 10.66 | stroke=#888888 | stroke_width=0.40
+fit | wrapped=() | truncated=() | overflows=False | header=()
+# one track timed, title wraps
+rect | 0.00 | 0.00 | 272.13 | 144.00 | stroke=#888888 | stroke_width=0.20
+qr | 229.61 | 101.48 | 39.69 | https://www.discogs.com/release/14892
+text | 225.35 | 125.06 | 33 1/3 | anchor=end | color=#888888 | font=Helvetica | size=9.00
+text | 9.92 | 125.06 | Romanthony Presents Naida | color=#000000 | font=Helvetica-Bold | size=11.00
+text | 9.92 | 115.06 | Do You Think You Can Love Me | color=#000000 | font=Helvetica | size=9.00
+text | 9.92 | 91.48 | A-SIDE | color=#888888 | font=Helvetica-Bold | size=8.00
+text | 9.92 | 82.48 | A1 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 82.48 | Do You Think You Can Love Me (Lookin' Glasgow Remix Vox | color=#000000 | font=Helvetica | size=6.00
+text | 24.72 | 74.38 | #40) | color=#000000 | font=Helvetica | size=6.00
+text | 220.79 | 82.48 |  | anchor=end | color=#888888 | font=Helvetica | size=6.00
+text | 237.79 | 82.48 | 8A | anchor=end | color=#000000 | font=Helvetica-Bold | size=6.00
+text | 262.20 | 82.48 | 138 | anchor=end | color=#000000 | font=Helvetica-Bold | size=9.00
+circle | 243.57 | 85.63 | 1.62 | fill=#000000
+text | 9.92 | 66.28 | A2 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 66.28 | Do You Think You Can Love Me (Soundsystem Vocal #40) | color=#000000 | font=Helvetica | size=6.00
+text | 220.79 | 66.28 |  | anchor=end | color=#888888 | font=Helvetica | size=6.00
+text | 237.79 | 66.28 | 12B | anchor=end | color=#000000 | font=Helvetica-Bold | size=6.00
+text | 262.20 | 66.28 | 92 | anchor=end | color=#000000 | font=Helvetica-Bold | size=9.00
+text | 9.92 | 53.18 | B-SIDE | color=#888888 | font=Helvetica-Bold | size=8.00
+text | 9.92 | 44.18 | B1 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 44.18 | Do You Think You Can Love Me (Tru-Skool Vocal #14) | color=#000000 | font=Helvetica | size=6.00
+text | 220.79 | 44.18 |  | anchor=end | color=#888888 | font=Helvetica | size=6.00
+rect | 239.79 | 43.28 | 22.41 | 7.38 | stroke=#888888 | stroke_width=0.40
+text | 9.92 | 36.08 | B2 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 36.08 | Do You Think You Can Love Me (DJ MK Vocal #66) | color=#000000 | font=Helvetica | size=6.00
+text | 220.79 | 36.08 | 6:30 | anchor=end | color=#888888 | font=Helvetica | size=6.00
+rect | 239.79 | 35.18 | 22.41 | 7.38 | stroke=#888888 | stroke_width=0.40
+fit | wrapped=('A1',) | truncated=() | overflows=False | header=()
+# small sticker, titles cut
+rect | 0.00 | 0.00 | 198.43 | 120.19 | stroke=#888888 | stroke_width=0.20
+text | 9.92 | 101.25 | Romanthony Presents Naida | color=#000000 | font=Helvetica-Bold | size=11.00
+text | 9.92 | 91.25 | Do You Think You Can Love Me | color=#000000 | font=Helvetica | size=9.00
+text | 9.92 | 78.25 | A-SIDE | color=#888888 | font=Helvetica-Bold | size=8.00
+text | 9.92 | 69.25 | A1 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 69.25 | Do You Think You Can Love Me | color=#000000 | font=Helvetica | size=6.00
+text | 24.72 | 61.15 | (Lookin' Glasgow Remix Vox #40) | color=#000000 | font=Helvetica | size=6.00
+text | 147.09 | 69.25 |  | anchor=end | color=#888888 | font=Helvetica | size=6.00
+text | 164.09 | 69.25 | 8A | anchor=end | color=#000000 | font=Helvetica-Bold | size=6.00
+text | 188.50 | 69.25 | 138 | anchor=end | color=#000000 | font=Helvetica-Bold | size=9.00
+circle | 169.87 | 72.40 | 1.62 | fill=#000000
+text | 9.92 | 53.05 | A2 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 53.05 | Do You Think You Can Love Me | color=#000000 | font=Helvetica | size=6.00
+text | 24.72 | 44.95 | (Soundsystem Vocal #40) | color=#000000 | font=Helvetica | size=6.00
+text | 147.09 | 53.05 |  | anchor=end | color=#888888 | font=Helvetica | size=6.00
+text | 164.09 | 53.05 | 12B | anchor=end | color=#000000 | font=Helvetica-Bold | size=6.00
+text | 188.50 | 53.05 | 92 | anchor=end | color=#000000 | font=Helvetica-Bold | size=9.00
+text | 9.92 | 31.85 | B-SIDE | color=#888888 | font=Helvetica-Bold | size=8.00
+text | 9.92 | 22.85 | B1 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 22.85 | Do You Think You Can Love Me (Tr… | color=#000000 | font=Helvetica | size=6.00
+text | 147.09 | 22.85 |  | anchor=end | color=#888888 | font=Helvetica | size=6.00
+rect | 166.09 | 21.95 | 22.41 | 7.38 | stroke=#888888 | stroke_width=0.40
+text | 9.92 | 14.75 | B2 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 14.75 | Do You Think You Can Love Me (DJ… | color=#000000 | font=Helvetica | size=6.00
+text | 147.09 | 14.75 | 6:30 | anchor=end | color=#888888 | font=Helvetica | size=6.00
+rect | 166.09 | 13.85 | 22.41 | 7.38 | stroke=#888888 | stroke_width=0.40
+fit | wrapped=('A1', 'A2') | truncated=('B1', 'B2') | overflows=False | header=()
+# duration toggle off
+rect | 0.00 | 0.00 | 272.13 | 144.00 | stroke=#888888 | stroke_width=0.20
+qr | 229.61 | 101.48 | 39.69 | https://www.discogs.com/release/14892
+text | 225.35 | 125.06 | 33 1/3 | anchor=end | color=#888888 | font=Helvetica | size=9.00
+text | 9.92 | 125.06 | Romanthony Presents Naida | color=#000000 | font=Helvetica-Bold | size=11.00
+text | 9.92 | 115.06 | Do You Think You Can Love Me | color=#000000 | font=Helvetica | size=9.00
+text | 9.92 | 91.48 | A-SIDE | color=#888888 | font=Helvetica-Bold | size=8.00
+text | 9.92 | 82.48 | A1 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 82.48 | Do You Think You Can Love Me (Lookin' Glasgow Remix Vox | color=#000000 | font=Helvetica | size=6.00
+text | 24.72 | 74.38 | #40) | color=#000000 | font=Helvetica | size=6.00
+text | 237.79 | 82.48 | 8A | anchor=end | color=#000000 | font=Helvetica-Bold | size=6.00
+text | 262.20 | 82.48 | 138 | anchor=end | color=#000000 | font=Helvetica-Bold | size=9.00
+circle | 243.57 | 85.63 | 1.62 | fill=#000000
+text | 9.92 | 66.28 | A2 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 66.28 | Do You Think You Can Love Me (Soundsystem Vocal #40) | color=#000000 | font=Helvetica | size=6.00
+text | 237.79 | 66.28 | 12B | anchor=end | color=#000000 | font=Helvetica-Bold | size=6.00
+text | 262.20 | 66.28 | 92 | anchor=end | color=#000000 | font=Helvetica-Bold | size=9.00
+text | 9.92 | 53.18 | B-SIDE | color=#888888 | font=Helvetica-Bold | size=8.00
+text | 9.92 | 44.18 | B1 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 44.18 | Do You Think You Can Love Me (Tru-Skool Vocal #14) | color=#000000 | font=Helvetica | size=6.00
+rect | 239.79 | 43.28 | 22.41 | 7.38 | stroke=#888888 | stroke_width=0.40
+text | 9.92 | 36.08 | B2 | color=#000000 | font=Courier-Bold | size=6.00
+text | 24.72 | 36.08 | Do You Think You Can Love Me (DJ MK Vocal #66) | color=#000000 | font=Helvetica | size=6.00
+rect | 239.79 | 35.18 | 22.41 | 7.38 | stroke=#888888 | stroke_width=0.40
+fit | wrapped=('A1',) | truncated=() | overflows=False | header=()
+# no side labels
+rect | 0.00 | 0.00 | 272.13 | 144.00 | stroke=#888888 | stroke_width=0.20
+qr | 229.61 | 101.48 | 39.69 | https://www.discogs.com/release/14892
+text | 225.35 | 125.06 | 33 1/3 | anchor=end | color=#888888 | font=Helvetica | size=9.00
+text | 9.92 | 125.06 | Romanthony Presents Naida | color=#000000 | font=Helvetica-Bold | size=11.00
+text | 9.92 | 115.06 | Do You Think You Can Love Me | color=#000000 | font=Helvetica | size=9.00
+text | 9.92 | 93.48 | Do You Think You Can Love Me (Lookin' Glasgow Remix Vox #40) | color=#000000 | font=Helvetica | size=6.00
+text | 220.79 | 93.48 |  | anchor=end | color=#888888 | font=Helvetica | size=6.00
+text | 237.79 | 93.48 | 8A | anchor=end | color=#000000 | font=Helvetica-Bold | size=6.00
+text | 262.20 | 93.48 | 138 | anchor=end | color=#000000 | font=Helvetica-Bold | size=9.00
+circle | 243.57 | 96.63 | 1.62 | fill=#000000
+text | 9.92 | 85.38 | Do You Think You Can Love Me (Soundsystem Vocal #40) | color=#000000 | font=Helvetica | size=6.00
+text | 220.79 | 85.38 |  | anchor=end | color=#888888 | font=Helvetica | size=6.00
+text | 237.79 | 85.38 | 12B | anchor=end | color=#000000 | font=Helvetica-Bold | size=6.00
+text | 262.20 | 85.38 | 92 | anchor=end | color=#000000 | font=Helvetica-Bold | size=9.00
+text | 9.92 | 77.28 | Do You Think You Can Love Me (Tru-Skool Vocal #14) | color=#000000 | font=Helvetica | size=6.00
+text | 220.79 | 77.28 |  | anchor=end | color=#888888 | font=Helvetica | size=6.00
+rect | 239.79 | 76.38 | 22.41 | 7.38 | stroke=#888888 | stroke_width=0.40
+text | 9.92 | 69.18 | Do You Think You Can Love Me (DJ MK Vocal #66) | color=#000000 | font=Helvetica | size=6.00
+text | 220.79 | 69.18 | 6:30 | anchor=end | color=#888888 | font=Helvetica | size=6.00
+rect | 239.79 | 68.28 | 22.41 | 7.38 | stroke=#888888 | stroke_width=0.40
+fit | wrapped=() | truncated=() | overflows=False | header=()
