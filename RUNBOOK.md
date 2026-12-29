@@ -43,7 +43,9 @@ Claude GitHub App installed on the repo. Skips drafts, forks and Dependabot.
 **`pip-audit` red on a PR you didn't touch** means a new advisory for a
 dependency, not a bug in your change. Upgrade the package (check the fix
 version in the output), run the tests, and render one PDF to check
-ReportLab/Pillow still work.
+ReportLab/Pillow still work. If no fixed release exists and the vulnerable code
+isn't used here, skip that one advisory with `--ignore-vuln` in `ci.yml`, with
+a comment saying when it can go.
 
 ## Common incidents
 
