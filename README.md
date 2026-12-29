@@ -57,7 +57,7 @@ BPM and key are looked up through four metadata sources (songbpm + Deezer + Recc
 All persistent state — the Discogs collection, the BPM cache, your manual
 overrides, the print history — lives in a single Postgres database
 managed by the Django app in `webapp/`. `.tmp/` still holds the final
-`stickers.pdf` (and any debug dumps), but nothing it contains is
+`stickers.pdf` (and CSV uploads), but nothing it contains is
 load-bearing — wipe it freely.
 
 Each step is re-runnable and **incremental**: re-runs only do new work
@@ -399,7 +399,6 @@ After a complete run, the project layout looks like:
 | **Postgres database** | **All persistent state** — your Discogs collection, the BPM cache, your overrides, your print history. Connection via `DATABASE_URL` in `.env`. See `sleeve-notes query` or Django admin for inspection. |
 | `.tmp/stickers.pdf` | The default printable PDF location (override with `sleeve-notes render -o <path>`). |
 | `.tmp/uploads/*.csv` | Holding pen for browser-uploaded CSV exports; deleted by the worker after import. |
-| `.tmp/debug/*.html` | (Only on songbpm parser failures.) Raw HTML dumped for selector repair. |
 
 `.tmp/` is entirely **disposable** — wipe it freely.
 Your Postgres database is **not** disposable: it contains your overrides
@@ -477,9 +476,9 @@ Your overrides go too — export them first via Django admin if needed.
 | **AcousticBrainz** | ✓ | ✓ | Open dataset reached via MusicBrainz recording IDs. Frozen since 2022 but excellent for older electronic releases. |
 | **Audio analysis** | ✓ | — | Optional fallback (`AUDIO_ANALYSIS_ENABLED=true`). Finds the recording in order: the release's own Discogs video (title ≥90 plus duration), an iTunes preview (artist ≥90, song name compared symmetrically ≥90, plus duration when both sides have one), then YouTube Data API search. Every route also requires the same version words on both sides, so "Droogs" never matches "Droogs (Paleman Remix)". Downloads at most 30 MB with yt-dlp (videos) or a 30-second preview, and measures up to 120 seconds of mono audio locally with Essentia (`RhythmExtractor2013`, multifeature; needs the `[audio]` extra). Results with fewer than 16 beats or an Essentia confidence below 1.5 (of ~5.3) are discarded. A measurement is stored as measured and never scaled towards another source, so it only earns the trust dot when it genuinely agrees. An audio-only value prints like any single-source value (digits, no dot) and is listed under **Needs your eye** in step 2. Known blind spot: a confident 3:2 misreading (Robert Hood "Minus" measures 92.5 against a real 139), which only a metadata source can contradict. Runs only with zero or one metadata BPM, so it fills gaps and verifies single-source values without consuming YouTube quota for well-covered tracks. |
 
-**Validation:** every metadata hit is fuzzy-matched against artist + title (rapidfuzz, min score 70). This stops a same-titled but unrelated track from being accepted by mistake. Audio analysis is stricter (≥90, plus the production-tag check above), because a wrong recording there produces a confident wrong number. Plausibility window: 50 ≤ BPM ≤ 250.
+**Validation:** every metadata hit is fuzzy-matched against artist + title (rapidfuzz, min score 70). This stops a same-titled but unrelated track from being accepted by mistake. SongBPM pages must also be for the same version (remix, dub, live), and a page with several BPMs that can't be tied to the song counts as a miss. Audio analysis is stricter (≥90, plus the production-tag check above), because a wrong recording there produces a confident wrong number. Plausibility window: 50 ≤ BPM ≤ 250.
 
-**Retry behaviour:** HTTP calls use a tight `tenacity` retry (`wait_exponential(1, 5)` × 2 attempts). A flaky source costs at most ~5 s — the cascade then falls through to the other four, so one slow API can't stall the run.
+**Retry behaviour:** HTTP calls use a tight `tenacity` retry (`wait_exponential(1, 5)` × 2 attempts). A flaky source costs at most ~5 s — the cascade then falls through to the other four, so one slow API can't stall the run. If SongBPM answers 429, the rest of the run skips it and the next run asks it again.
 
 **Consensus** (per track, in this order):
 - **Strict cluster** — values within ±1 BPM. ≥3 sources agreeing wins outright (`high` confidence, ● dot on the sticker).
@@ -593,7 +592,7 @@ Tracks for which no BPM could be found get an empty rectangle on the sticker its
 | Various Artists / compilation | Release header reads `V/A — <title>`; per-track artists come from the tracklist. |
 | Position `A` / `B` with no subnumber | Treated as one track on that side, position preserved literally. |
 | Non-ASCII characters (Björk, é, ø, …) | Matching uses NFKD normalisation; the PDF preserves the originals. |
-| Multiple SongBPM remix hits | The variant whose title matches the mix suffix wins; otherwise the shortest title (the original mix). |
+| Remixes on SongBPM | A remix, dub or live version only takes the BPM of a page for that same version, and the original never takes a remix's. No such page: no SongBPM value. Versions that keep the tempo (Original Mix, Extended, Remastered) do share the original's page. |
 | Missing tracklist on Discogs | Release row gets stored without any `tracks` entries — it's still in your collection but won't appear on the sticker sheet (renderer skips releases with no tracks). |
 
 ---
@@ -612,7 +611,7 @@ Tracks for which no BPM could be found get an empty rectangle on the sticker its
 | `401 Unauthorized` from Beatport during BPM lookup | Beatport is currently disabled in the Django port (see [Beatport: one-time auth](#beatport-one-time-auth)). If you somehow get this error anyway, it means the auth flow needs re-implementation. |
 | HTTP 429 (rate limited) | `tenacity` retries with exponential backoff. Persistent 429s usually mean a misconfigured rate-limit — wait a minute, or lower concurrency with `sleeve-notes bpm --workers 4` and try again. |
 | Release shows in `/collection` but is skipped by the renderer | Discogs returned no tracklist for it. List the affected releases with: `sleeve-notes query releases --cols "id,artist,title,type,format" --where "NOT EXISTS (SELECT 1 FROM tracks t WHERE t.release_id = releases.id)"`. Usually a Discogs submission gap — adding the tracklist on discogs.com and re-running `sleeve-notes fetch` for that release fixes it. |
-| SongBPM parser returns nothing (HTML changed) | The tool dumps the offending HTML into `.tmp/debug/<slug>.html`. Open it, find the new BPM markup, adjust the selectors in `sleeve_notes/fetch_bpm.py`, drop the affected cache rows (`cd webapp && python manage.py dbshell <<< "DELETE FROM records_bpmcache WHERE source_hits ? 'songbpm';"`), and re-run `sleeve-notes bpm`. |
+| SongBPM parser returns nothing (HTML changed) | There is no warning: `songbpm=0` in the run's progress lines is the sign. Open a song page in the browser, compare its source with the `SONGBPM_*` patterns, `TITLE_PARSE_RE` and `BPM_RE` in `sleeve_notes/fetch_bpm.py`, and adjust those. Then run the BPM lookup from Home with **Force refetch all**, because the misses are cached. |
 | Sticker text overflows / looks wrong on a release | Fonts auto-shrink to 6 pt and then wrap long titles onto a second line. If the render output lists a release under "don't fully fit", the sticker is too small for that tracklist. Inspect via `sleeve-notes query tracks --where "release_id = X"` and confirm the data is correct first; the PDF is a faithful render of that data. If you chose very small stickers via `--sticker-w/--sticker-h`, try a larger size — vertical space is the limiting factor for >6-track sides. |
 | `Sticker WxH mm doesn't fit on A4` | The requested `--sticker-w` / `--sticker-h` leaves no room for the 4 mm page edge on A4. Pick a smaller size, or stick to the default 96 × 50.8 mm. |
 
@@ -667,8 +666,7 @@ Tracks for which no BPM could be found get an empty rectangle on the sticker its
 │   └── middleware/staging_gate.py         ← HTTP Basic Auth for ENVIRONMENT=staging
 └── .tmp/                                  ← disposable cache + final PDF (gitignored)
     ├── stickers.pdf                       ← the only file you actually need to print
-    ├── uploads/                           ← browser-uploaded CSV exports, cleaned by the worker after import
-    └── debug/                             ← (only on songbpm parser failure) raw HTML
+    └── uploads/                           ← browser-uploaded CSV exports, cleaned by the worker after import
 ```
 
 ---

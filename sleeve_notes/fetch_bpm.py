@@ -37,6 +37,7 @@ import unicodedata
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from html import unescape
 from pathlib import Path
 
 import requests
@@ -56,6 +57,8 @@ try:
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from sleeve_notes import project_root
+
+from sleeve_notes.audio_analysis import same_version
 
 
 ROOT = project_root()
@@ -120,6 +123,8 @@ SONGBPM_BASE = "https://songbpm.com"
 SONGBPM_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
 SONGBPM_RATE_S = 0.6
 SONGBPM_JITTER_S = 0.3
+# A long Retry-After must not hold a worker thread; the next run retries.
+MAX_RETRY_AFTER_S = 5.0
 
 # --- Deezer + MusicBrainz API -------------------------------------------------
 API_USER_AGENT = "sleeve-notes/0.3 (+https://github.com/GijsHendrickx/sleeve-notes)"
@@ -147,21 +152,34 @@ BEATPORT_RATE_S = 0.5
 ARTIST_TITLE_MIN_FUZZ = 70.0
 BPM_MIN, BPM_MAX = 50, 250
 
-TITLE_RE = re.compile(r"<title>([^<]*)</title>", re.IGNORECASE)
-BPM_RE = re.compile(r"\b(\d{2,3})\s*BPM\b", re.IGNORECASE)
-TITLE_PARSE_RE = re.compile(r"BPM and key for (.+?) by (.+?) \|", re.IGNORECASE)
-# songbpm.com renders key in several places; we try a few patterns and take
-# the first parseable hit.
+TITLE_RE = re.compile(r"<title\b[^>]*>([^<]*)</title>", re.IGNORECASE)
+# Group 1 marks a half/double-time figure, which is not the song's own BPM.
+BPM_RE = re.compile(
+    r"((?:half|double)[- ]time\s+(?:at\s+)?)?"
+    r"\b(?<!\d[.,])(\d{2,3}(?:\.\d+)?)\s*BPM\b",
+    re.IGNORECASE,
+)
+TITLE_PARSE_RE = re.compile(r"BPM and key for (.+? by .+?)(?: \||$)", re.IGNORECASE)
+HEADING_RE = re.compile(r"<h1\b[^>]*>(.*?)</h1>", re.IGNORECASE | re.DOTALL)
+META_RE = re.compile(r"<meta\b[^>]*>", re.IGNORECASE)
+TAG_RE = re.compile(r"<[^>]*>")
+BARE_NOTE_RE = re.compile(r"\s*[A-G][#b♭♯]?(?:\s*/\s*[A-G][#b♭♯]?)?\s*", re.IGNORECASE)
+# songbpm.com renders key in several places; we try a few patterns, in this
+# order, and use the first one that gives a key.
 SONGBPM_CAMELOT_RE = re.compile(r"\b(1[0-2]|[1-9])([AB])\b\s*[—\-–]?\s*camelot", re.IGNORECASE)
 SONGBPM_KEY_JSON_RE = re.compile(r'"key"\s*:\s*"([^"]{1,30})"', re.IGNORECASE)
 SONGBPM_KEY_TEXT_RE = re.compile(
-    r"Key</[^>]+>\s*<[^>]+>\s*([A-G][#b♭♯]?\s*[A-Za-z]+)",
+    r"Key</[^>]+>\s*<[^>]+>\s*([A-G][#b♭♯]?(?:\s*/\s*[A-G][#b♭♯]?)?\s*[A-Za-z]+)",
     re.IGNORECASE,
 )
 
 
 class RetryableHTTPError(Exception):
     pass
+
+
+class RateLimitedError(RetryableHTTPError):
+    """HTTP 429."""
 
 
 class SourceUnavailable(Exception):
@@ -332,9 +350,11 @@ def http_get_html(url: str) -> tuple[int, str]:
         ra = resp.headers.get("Retry-After")
         if ra:
             try:
-                time.sleep(float(ra))
+                time.sleep(min(float(ra), MAX_RETRY_AFTER_S))
             except ValueError:
                 pass
+        if resp.status_code == 429:
+            raise RateLimitedError(f"429 on {url}")
         raise RetryableHTTPError(f"{resp.status_code} on {url}")
     resp.raise_for_status()
     return resp.status_code, resp.text
@@ -380,6 +400,15 @@ class RateLimiter:
         self._last: dict[str, float] = {}
         self._global_lock = threading.Lock()
         self._host_locks: dict[str, threading.Lock] = {}
+        self._paused: set[str] = set()
+
+    def pause(self, host: str) -> None:
+        """Make every later ``wait`` for this host raise SourceUnavailable.
+
+        For a host that rate-limits us: the rest of the run skips it, and the
+        next run, with a new RateLimiter, tries again.
+        """
+        self._paused.add(host)
 
     def _lock_for(self, host: str) -> threading.Lock:
         with self._global_lock:
@@ -391,6 +420,8 @@ class RateLimiter:
 
     def wait(self, host: str, min_interval_s: float) -> None:
         with self._lock_for(host):
+            if host in self._paused:
+                raise SourceUnavailable(f"{host} is rate-limiting this run")
             elapsed = time.time() - self._last.get(host, 0.0)
             if elapsed < min_interval_s:
                 time.sleep(min_interval_s - elapsed)
@@ -426,45 +457,108 @@ def songbpm_candidate_urls(artist: str, title: str) -> list[str]:
     return urls
 
 
-def songbpm_extract_key(html: str) -> str | None:
-    """Try several patterns to pull a key out of the page HTML. Best-effort."""
-    m = SONGBPM_CAMELOT_RE.search(html)
-    if m:
-        return f"{m.group(1)}{m.group(2).upper()}"
-    m = SONGBPM_KEY_JSON_RE.search(html)
-    if m:
-        cam = parse_key_to_camelot(m.group(1))
-        if cam:
-            return cam
-    m = SONGBPM_KEY_TEXT_RE.search(html)
-    if m:
-        cam = parse_key_to_camelot(m.group(1))
-        if cam:
-            return cam
+def _first_if_ours(readings: list[tuple[int, object]], is_anchored) -> object | None:
+    """The page's first reading, or None when it may be another song's.
+
+    ``readings`` are (offset, value) in page order. The first one counts when
+    every other reading agrees with it, or when ``is_anchored(offset)`` says it
+    sits in a place that belongs to the requested song. Otherwise don't guess:
+    a wrong value on a sticker is worse than a missing one.
+    """
+    if not readings:
+        return None
+    offset, value = readings[0]
+    if all(other == value for _, other in readings) or is_anchored(offset):
+        return value
     return None
 
 
-def songbpm_validate(html: str, q_artist: str, q_title: str) -> tuple[int | None, str | None, float]:
-    bpm_match = BPM_RE.search(html)
-    if not bpm_match:
-        return None, None, 0.0
-    bpm = int(bpm_match.group(1))
-    if not (BPM_MIN <= bpm <= BPM_MAX):
-        return None, None, 0.0
+def _songbpm_heading_end(html: str, track: str) -> int | None:
+    """Offset just past the <h1> that names ``track``."""
+    wanted = normalize_for_fuzz(track)
+    for m in HEADING_RE.finditer(html):
+        heading = normalize_for_fuzz(unescape(TAG_RE.sub(" ", m.group(1))))
+        if wanted and f" {wanted} " in f" {heading} ":
+            return m.end()
+    return None
 
-    key_cam = songbpm_extract_key(html)
 
+def _json_key_to_camelot(s: str) -> str | None:
+    # A bare note says nothing about major or minor, and as a JSON "key" it is
+    # as likely an unrelated identifier.
+    return None if BARE_NOTE_RE.fullmatch(s) else parse_key_to_camelot(s)
+
+
+def songbpm_extract_key(html: str, heading_end: int | None = None) -> str | None:
+    """Try several patterns to pull a key out of the page HTML. Best-effort.
+
+    ``heading_end`` is where the requested song's heading ends, if known. When
+    a pattern finds different keys and none can be tied to the song, the answer
+    is None: a later pattern could just as well describe the other song.
+    """
+    def below_heading(offset: int) -> bool:
+        return heading_end is not None and offset >= heading_end
+
+    def nowhere(_offset: int) -> bool:
+        return False
+
+    for pattern, parse, is_anchored in (
+        (SONGBPM_CAMELOT_RE, lambda m: f"{m.group(1)}{m.group(2).upper()}", below_heading),
+        # Script data has no position on the visible page.
+        (SONGBPM_KEY_JSON_RE, lambda m: _json_key_to_camelot(m.group(1)), nowhere),
+        (SONGBPM_KEY_TEXT_RE, lambda m: parse_key_to_camelot(m.group(1)), below_heading),
+    ):
+        found = [(m.start(), parse(m)) for m in pattern.finditer(html)]
+        if found and found[0][1]:
+            return _first_if_ours([f for f in found if f[1]], is_anchored)
+    return None
+
+
+def _songbpm_page_song(html: str, q_artist: str) -> tuple[str, str] | None:
+    """(track, artist) from the page title, None if it has another format."""
     title_tag = TITLE_RE.search(html)
     if not title_tag:
-        return bpm, key_cam, 60.0
-    m = TITLE_PARSE_RE.search(title_tag.group(1))
+        return None
+    m = TITLE_PARSE_RE.search(" ".join(unescape(title_tag.group(1)).split()))
     if not m:
-        return bpm, key_cam, 60.0
-    page_track, page_artist = m.group(1), m.group(2)
+        return None
+    # "Stand by Me by Ben E. King", "Go by Death by Stereo": of all the places
+    # to split, take the one whose artist looks most like the requested one.
+    song = m.group(1)
+    splits = [(song[:by.start()], song[by.end():]) for by in re.finditer(" by ", song, re.IGNORECASE)]
+    wanted = normalize_for_fuzz(q_artist)
+    return max(splits, key=lambda split: fuzz.ratio(wanted, normalize_for_fuzz(split[1])))
+
+
+def songbpm_validate(html: str, q_artist: str, q_title: str) -> tuple[int | None, str | None, float]:
+    readings = [
+        (m.start(2), int(round(float(m.group(2))))) for m in BPM_RE.finditer(html) if not m.group(1)
+    ]
+    if not readings or not (BPM_MIN <= readings[0][1] <= BPM_MAX):
+        return None, None, 0.0
+
+    page_song = _songbpm_page_song(html, q_artist)
+    if page_song is None:
+        # Can't tell whose page this is.
+        return None, None, 0.0
+    page_track, page_artist = page_song
     score = fuzz_score(q_artist, q_title, page_artist, page_track)
-    if score < ARTIST_TITLE_MIN_FUZZ:
+    # fuzz_score ignores parentheses, so a remix scores 100 on the original.
+    if score < ARTIST_TITLE_MIN_FUZZ or not same_version(q_title, page_track):
         return None, None, score
-    return bpm, key_cam, score
+
+    heading_end = _songbpm_heading_end(html, page_track)
+    meta_spans = [m.span() for m in META_RE.finditer(html)]
+
+    def is_anchored(offset: int) -> bool:
+        return (heading_end is not None and offset >= heading_end) or any(
+            start <= offset < end for start, end in meta_spans
+        )
+
+    bpm = _first_if_ours(readings, is_anchored)
+    if bpm is None:
+        return None, None, score
+    return bpm, songbpm_extract_key(html, heading_end), score
 
 
 def songbpm_lookup(artist: str, title: str, rl: RateLimiter) -> dict | None:
@@ -473,8 +567,15 @@ def songbpm_lookup(artist: str, title: str, rl: RateLimiter) -> dict | None:
         return None
     for url in urls:
         rl.wait("songbpm", SONGBPM_RATE_S + random.uniform(0, SONGBPM_JITTER_S))
+        # A throttled lookup is not a miss: returning None would land the track
+        # in sources_tried, and SongBPM would never be asked again.
         try:
             status, html = http_get_html(url)
+        except RateLimitedError as exc:
+            rl.pause("songbpm")
+            raise SourceUnavailable(f"SongBPM rate limit: {exc}") from exc
+        except RetryableHTTPError as exc:
+            raise SourceUnavailable(f"SongBPM unavailable: {exc}") from exc
         except Exception:
             return None
         if status == 404:

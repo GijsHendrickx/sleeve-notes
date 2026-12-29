@@ -2,14 +2,10 @@
 
 These show that the parser handles the shape it was written for, not that
 songbpm.com still serves that shape.
-
-Tests marked ``expectedFailure`` describe the correct behaviour of a known
-bug. Once the parser is fixed they show up as "unexpected success" and fail
-the suite: remove the decorator then.
 """
 
 import socket
-from unittest import expectedFailure, mock
+from unittest import mock
 
 from django.test import SimpleTestCase
 
@@ -27,8 +23,8 @@ def page(track="Hubble", artist="Actress", body="<p>124 BPM</p>", title=None):
 class OfflineTestCase(SimpleTestCase):
     """Fails any test that tries to reach the network.
 
-    Raising alone is not enough: songbpm_lookup swallows every exception and
-    returns None, and expectedFailure would hide it too. Hence the cleanup check.
+    Raising alone is not enough: songbpm_lookup turns a failed connection
+    into a miss. Hence the cleanup check.
     """
 
     def setUp(self):
@@ -189,73 +185,159 @@ class NetworkGuardTests(OfflineTestCase):
         self.dns.reset_mock()
 
 
-class KnownWrongValueTests(LookupTestCase):
-    """Known bugs that can put a wrong BPM or key on a sticker."""
+class WrongValueTests(LookupTestCase):
+    """Pages that once gave a wrong BPM or key. Nothing beats a guess."""
 
-    @expectedFailure
     def test_bpm_of_another_song_higher_on_the_page(self):
-        # Returns 98: the first "NNN BPM" wins, whichever song it belongs to.
         html = page(body="<aside>Porcelain by Moby 98 BPM</aside><h1>Hubble</h1><p>124 BPM</p>")
         bpm, _, _ = fetch_bpm.songbpm_validate(html, "Actress", "Hubble")
         self.assertNotEqual(bpm, 98)
 
-    @expectedFailure
     def test_decimal_bpm(self):
-        # Returns 98: the digits after the decimal point are read as the BPM.
         bpm, _, _ = fetch_bpm.songbpm_validate(page(body="<p>123.98 BPM</p>"), "Actress", "Hubble")
         self.assertNotEqual(bpm, 98)
 
-    @expectedFailure
     def test_unrecognised_page_title(self):
-        # Returns 98: without a title it can parse, the parser skips the
-        # artist/title check. One wording change on the site disables it for
-        # every page.
         html = page(title="Porcelain by Moby - tempo and key", body="<p>98 BPM</p>")
         bpm, _, _ = fetch_bpm.songbpm_validate(html, "Actress", "Hubble")
         self.assertIsNone(bpm)
 
-    @expectedFailure
     def test_remix_with_its_own_page(self):
-        # Returns the original's 124: the first URL drops "(Deetron Remix)" and
-        # the title check ignores parentheses, so the remix page is never asked.
         self.pages[f"{BASE}/@actress/hubble"] = (200, page())
         self.pages[f"{BASE}/@actress/hubble-deetron-remix"] = (
             200, page("Hubble (Deetron Remix)", body="<p>130 BPM</p>"),
         )
         self.assertEqual(self.lookup("Actress", "Hubble (Deetron Remix)")["bpm"], 130)
 
-    @expectedFailure
     def test_key_of_another_song_higher_on_the_page(self):
-        # Returns 3B: like the BPM, the first match wins.
         html = "<aside>Porcelain 3B Camelot</aside><h1>Hubble</h1><p>8A Camelot</p>"
         self.assertNotEqual(fetch_bpm.songbpm_extract_key(html), "3B")
 
-    @expectedFailure
     def test_json_key_that_is_not_a_musical_key(self):
-        # Returns 12B: any JSON "key" holding a single letter a-g reads as a major key.
         html = '<script>{"key": "e"}</script><dt>Key</dt><dd>A minor</dd>'
         self.assertNotEqual(fetch_bpm.songbpm_extract_key(html), "12B")
 
 
-class KnownMissedValueTests(LookupTestCase):
-    """Known bugs that lose a value the page did have."""
+class MissedValueTests(LookupTestCase):
+    """Values that once got lost although the page had them."""
 
-    @expectedFailure
     def test_accents_written_as_html_entities(self):
-        # Returns None: entities aren't decoded, so the right song fails the title check.
         html = page("J&oacute;ga", "Bj&ouml;rk")
         bpm, _, _ = fetch_bpm.songbpm_validate(html, "Björk", "Jóga")
         self.assertEqual(bpm, 124)
 
-    @expectedFailure
     def test_slash_key_in_the_page_text(self):
-        # Returns None: the JSON pattern reads "F♯/G♭ minor", the text pattern doesn't.
         self.assertEqual(fetch_bpm.songbpm_extract_key("<dt>Key</dt><dd>F♯/G♭ minor</dd>"), "11A")
 
-    @expectedFailure
     def test_rate_limit_is_not_a_miss(self):
-        # Returns None, which cascade_all records as tried, so SongBPM is not
-        # asked again for this track. Any exception would leave it open for a retry.
         self.pages[f"{BASE}/@actress/hubble"] = (429, "")
         with self.assertRaises(Exception):
             self.lookup("Actress", "Hubble")
+
+
+class AttributionTests(OfflineTestCase):
+    """Which of several values on a page belongs to the requested song."""
+
+    RELATED = "<ul><li>Porcelain 98 BPM 3B Camelot</li></ul>"
+
+    def validate(self, html, title="Hubble"):
+        return fetch_bpm.songbpm_validate(html, "Actress", title)[:2]
+
+    def test_first_value_below_the_songs_heading(self):
+        html = page(body=f"<h1>Hubble</h1><p>124 BPM</p><p>8A Camelot</p>{self.RELATED}")
+        self.assertEqual(self.validate(html), (124, "8A"))
+
+    def test_heading_is_found_when_a_name_contains_by(self):
+        for track, artist in [("Go", "Death by Stereo"), ("Stand by Me", "Ben E. King")]:
+            with self.subTest(track=track):
+                html = page(track, artist, f"<h1>{track}</h1><p>124 BPM</p>{self.RELATED}")
+                self.assertEqual(fetch_bpm.songbpm_validate(html, artist, track)[0], 124)
+
+    def test_value_in_the_meta_description(self):
+        html = page().replace("</head>", '<meta name="description" content="124 BPM"></head>')
+        html = html.replace("</body>", f"{self.RELATED}</body>")
+        self.assertEqual(self.validate(html)[0], 124)
+
+    def test_heading_of_another_song_does_not_count(self):
+        html = page(body="<h1>Porcelain</h1><p>98 BPM</p><p>124 BPM</p>")
+        self.assertEqual(self.validate(html), (None, None))
+
+    def test_no_heading_and_different_values(self):
+        self.assertEqual(self.validate(page(body=f"<p>124 BPM</p>{self.RELATED}")), (None, None))
+
+    def test_repeated_value_needs_no_heading(self):
+        self.assertEqual(self.validate(page(body="<p>124 BPM</p><p>123.98 BPM</p>"))[0], 124)
+
+    def test_half_and_double_time_are_not_other_songs(self):
+        body = "<p>A tempo of 124 BPM, half-time at 62 BPM or double-time at 248 BPM.</p>"
+        self.assertEqual(self.validate(page(body=body))[0], 124)
+
+    def test_different_json_keys_give_no_key(self):
+        html = '{"key": "G major"}{"key": "A minor"}<dt>Key</dt><dd>A minor</dd>'
+        self.assertIsNone(fetch_bpm.songbpm_extract_key(html))
+
+    def test_page_title_with_attributes_or_without_a_suffix(self):
+        for html in (page().replace("<title>", '<title data-x="1">'), page().replace(" | SongBPM", "")):
+            with self.subTest(html=html):
+                self.assertEqual(self.validate(html)[0], 124)
+                self.assertIsNone(fetch_bpm.songbpm_validate(html, "Moby", "Porcelain")[0])
+
+
+class VersionTests(LookupTestCase):
+    def test_remix_without_its_own_page_is_a_miss(self):
+        self.pages[f"{BASE}/@actress/hubble"] = (200, page())
+        self.assertIsNone(self.lookup("Actress", "Hubble (Deetron Remix)"))
+        self.assertEqual(len(self.requested), 2)
+
+    def test_original_does_not_take_a_remix_page(self):
+        self.pages[f"{BASE}/@actress/hubble"] = (200, page("Hubble - Deetron Remix"))
+        self.assertIsNone(self.lookup("Actress", "Hubble"))
+
+    def test_same_tempo_versions_use_the_first_page(self):
+        self.pages[f"{BASE}/@actress/hubble"] = (200, page())
+        self.assertEqual(self.lookup("Actress", "Hubble (Original Mix)")["bpm"], 124)
+        self.assertEqual(len(self.requested), 1)
+
+
+class UnavailableTests(LookupTestCase):
+    """A run that gets no answer leaves the track open for the next one."""
+
+    def cascade(self, title, prev, rl):
+        others = {s: (lambda *_: None) for s in fetch_bpm.METADATA_SOURCES if s != "songbpm"}
+        with mock.patch.dict(fetch_bpm._LOOKUP_FNS, others), \
+             mock.patch.object(fetch_bpm, "_audio_analysis_lookup", return_value=None), \
+             mock.patch.object(fetch_bpm.time, "sleep"):
+            return fetch_bpm.cascade_all("Actress", title, prev, rl)
+
+    def test_rate_limit_skips_the_rest_of_the_run_and_the_next_run_retries(self):
+        url = f"{BASE}/@actress/hubble"
+        self.pages[url] = (429, "")
+        rl = fetch_bpm.RateLimiter()
+        first = self.cascade("Hubble", None, rl)
+        self.assertEqual(first["sources_unavailable"], ["songbpm"])
+        self.assertFalse(fetch_bpm.cache_entry_complete(first))
+
+        asked = len(self.requested)
+        second = self.cascade("Ascending", None, rl)
+        self.assertEqual(second["sources_unavailable"], ["songbpm"])
+        self.assertEqual(len(self.requested), asked)
+
+        self.pages[url] = (200, page())
+        retried = self.cascade("Hubble", first, fetch_bpm.RateLimiter())
+        self.assertEqual(retried["sources"]["songbpm"]["bpm"], 124)
+        self.assertIn("songbpm", retried["sources_tried"])
+
+    def test_server_error_only_skips_that_track(self):
+        self.pages[f"{BASE}/@actress/hubble"] = (500, "")
+        self.pages[f"{BASE}/@actress/ascending"] = (200, page("Ascending"))
+        rl = fetch_bpm.RateLimiter()
+        self.assertEqual(self.cascade("Hubble", None, rl)["sources_unavailable"], ["songbpm"])
+        self.assertEqual(self.cascade("Ascending", None, rl)["sources"]["songbpm"]["bpm"], 124)
+
+    def test_long_retry_after_does_not_hold_the_worker(self):
+        response = mock.Mock(status_code=429, headers={"Retry-After": "3600"})
+        with mock.patch.object(fetch_bpm._SESSION, "get", return_value=response), \
+             mock.patch.object(fetch_bpm.time, "sleep") as sleep, \
+             self.assertRaises(fetch_bpm.SourceUnavailable):
+            self.lookup("Actress", "Hubble")
+        self.assertLessEqual(max(c.args[0] for c in sleep.call_args_list), fetch_bpm.MAX_RETRY_AFTER_S)

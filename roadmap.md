@@ -30,7 +30,7 @@ Voorstel op basis van afhankelijkheden, okt 2026. Kernidee: **eerst de app veili
 
 ## On correctness
 - **Snapshot test on the PDF**: render one fixed input through `sleeve-notes render`, diff against a known-good PNG. The scraper-driven sources also deserve unit tests on their HTML parser.
-  - ~~SongBPM~~ — done (Dec 2026): `webapp/records/tests_songbpm_parser.py`, on handwritten HTML, so it does not notice when songbpm.com changes its pages. The parser bugs it found are still open; they are the `expectedFailure` tests in that file.
+  - ~~SongBPM~~ — done (Dec 2026): `webapp/records/tests_songbpm_parser.py`, on handwritten HTML, so it does not notice when songbpm.com changes its pages. The nine parser bugs it found are fixed.
 
 ## Rendering engine
 - Different designs → uitgewerkt in "Stickerontwerp" hieronder
