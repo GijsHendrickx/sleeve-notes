@@ -155,7 +155,7 @@ BPM_MIN, BPM_MAX = 50, 250
 TITLE_RE = re.compile(r"<title\b[^>]*>([^<]*)</title>", re.IGNORECASE)
 # Group 1 marks a half/double-time figure, which is not the song's own BPM.
 BPM_RE = re.compile(
-    r"((?:half|double)[- ]time\s+(?:at\s+)?)?"
+    r"((?:half|double)[- ]time(?:\s|at\b|<[^>]*>)*)?"
     r"\b(?<!\d[.,])(\d{2,3}(?:\.\d+)?)\s*BPM\b",
     re.IGNORECASE,
 )
@@ -165,7 +165,12 @@ META_RE = re.compile(r"<meta\b[^>]*>", re.IGNORECASE)
 TAG_RE = re.compile(r"<[^>]*>")
 BARE_NOTE_RE = re.compile(r"\s*[A-G][#b♭♯]?(?:\s*/\s*[A-G][#b♭♯]?)?\s*", re.IGNORECASE)
 # songbpm.com renders key in several places; we try a few patterns, in this
-# order, and use the first one that gives a key.
+# order, and use the first one that gives a key. The sentence is what the site
+# served in Dec 2026: "a <span>C♯/D♭</span> key and a <span>minor</span> mode".
+SONGBPM_KEY_SENTENCE_RE = re.compile(
+    r"\ba\b(?:\s|<[^>]*>)*([A-G][#b♭♯]?(?:/[A-G][#b♭♯]?)?)(?:\s|<[^>]*>)*"
+    r"\bkey and a\b(?:\s|<[^>]*>)*(major|minor)\b"
+)
 SONGBPM_CAMELOT_RE = re.compile(r"\b(1[0-2]|[1-9])([AB])\b\s*[—\-–]?\s*camelot", re.IGNORECASE)
 SONGBPM_KEY_JSON_RE = re.compile(r'"key"\s*:\s*"([^"]{1,30})"', re.IGNORECASE)
 SONGBPM_KEY_TEXT_RE = re.compile(
@@ -357,6 +362,10 @@ def http_get_html(url: str) -> tuple[int, str]:
             raise RateLimitedError(f"429 on {url}")
         raise RetryableHTTPError(f"{resp.status_code} on {url}")
     resp.raise_for_status()
+    # songbpm.com sends no charset, which requests reads as ISO-8859-1. The
+    # pages are UTF-8, so "♯" and "é" would come out garbled.
+    if "charset" not in resp.headers.get("Content-Type", "").lower():
+        resp.encoding = "utf-8"
     return resp.status_code, resp.text
 
 
@@ -503,6 +512,7 @@ def songbpm_extract_key(html: str, heading_end: int | None = None) -> str | None
         return False
 
     for pattern, parse, is_anchored in (
+        (SONGBPM_KEY_SENTENCE_RE, lambda m: parse_key_to_camelot(f"{m.group(1)} {m.group(2)}"), below_heading),
         (SONGBPM_CAMELOT_RE, lambda m: f"{m.group(1)}{m.group(2).upper()}", below_heading),
         # Script data has no position on the visible page.
         (SONGBPM_KEY_JSON_RE, lambda m: _json_key_to_camelot(m.group(1)), nowhere),

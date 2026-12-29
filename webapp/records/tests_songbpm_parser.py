@@ -1,12 +1,13 @@
 """SongBPM's HTML parser, on handwritten pages.
 
-These show that the parser handles the shape it was written for, not that
-songbpm.com still serves that shape.
+``real_page`` copies the structure of five pages looked at in Dec 2026. No test
+notices when songbpm.com changes its pages after that.
 """
 
 import socket
 from unittest import mock
 
+import requests
 from django.test import SimpleTestCase
 
 from sleeve_notes import fetch_bpm
@@ -145,6 +146,72 @@ class LookupTestCase(OfflineTestCase):
 
     def lookup(self, artist, title):
         return fetch_bpm.songbpm_lookup(artist, title, mock.Mock())
+
+
+def real_page(track, artist, bpm, note, mode):
+    """The structure songbpm.com served in Dec 2026, with invented content.
+
+    Above the song sits an example with another song's BPM. The key is a bare
+    note in a card, and only the sentence says whether it is major or minor.
+    """
+    return f"""<!DOCTYPE html><html><head><meta charset="UTF-8">
+<title>BPM and key for {track} by {artist} | Tempo for {track} | SongBPM | songbpm.com</title>
+<meta name="description" content="The song {track} by {artist} has a tempo (BPM) and key of ...">
+</head><body>
+<p>For example:&nbsp;<a href="/@example/song">example - song</a>
+<span>(which is&nbsp;<span>96</span>
+&nbsp;BPM, by the way)</span></p>
+<main><h2><a href="/@x">{artist}</a></h2> <h1 class="big">{track}</h1>
+<span><svg><circle r="3"></circle></svg> {bpm} <span class="small"> BPM</span></span>
+<dl><div><dt> Key </dt> <dd> {note} </dd></div><div><dt> Tempo (BPM) </dt> <dd> {bpm} </dd></div></dl>
+<div>{track} is a <span>calm</span> song by <a href="/@x"> {artist} </a>
+with a tempo of <span>{bpm} BPM</span>.  <span><span>
+It can also be used <span>half-time</span> at  <span>{bpm // 2} BPM</span> or  <span>double-time</span> at  <span>{bpm * 2} BPM</span>.
+</span></span>
+The track runs <span> 3 minutes </span>
+long with a <span>{note}</span> key and a  <span>{mode}</span> mode.
+</div></main><svg><title>X (Twitter)</title></svg></body></html>"""
+
+
+class RealStructureTests(LookupTestCase):
+    def _get(self, url, **kwargs):
+        # A real Response, because decoding the bytes is part of what is tested.
+        answer = super()._get(url, **kwargs)
+        response = requests.Response()
+        response.status_code = answer.status_code
+        response._content = answer.text.encode("utf-8")
+        response.headers["Content-Type"] = "text/html"
+        response.encoding = "ISO-8859-1"
+        return response
+
+    def test_bpm_and_key(self):
+        cases = [("C♯/D♭", "minor", "12A"), ("G", "minor", "6A"), ("A", "major", "11B")]
+        for note, mode, camelot in cases:
+            with self.subTest(note=note, mode=mode):
+                self.pages[f"{BASE}/@actress/hubble"] = (200, real_page("Hubble", "Actress", 124, note, mode))
+                hit = self.lookup("Actress", "Hubble")
+                self.assertEqual((hit["bpm"], hit["key_camelot"]), (124, camelot))
+
+    def test_page_without_key_data(self):
+        self.pages[f"{BASE}/@actress/hubble"] = (200, real_page("Hubble", "Actress", 124, "", ""))
+        hit = self.lookup("Actress", "Hubble")
+        self.assertEqual((hit["bpm"], hit["key_camelot"]), (124, None))
+
+    def test_accents_survive_the_missing_charset(self):
+        self.pages[f"{BASE}/@bjork/joga"] = (200, real_page("Jóga", "Björk", 124, "G", "minor"))
+        self.assertEqual(self.lookup("Björk", "Jóga")["score"], 100.0)
+
+    def test_remix_page_after_the_original(self):
+        self.pages[f"{BASE}/@actress/hubble"] = (200, real_page("Hubble", "Actress", 124, "G", "minor"))
+        self.pages[f"{BASE}/@actress/hubble-deetron-remix"] = (
+            200, real_page("Hubble - Deetron Remix", "Actress", 130, "A", "minor"),
+        )
+        hit = self.lookup("Actress", "Hubble (Deetron Remix)")
+        self.assertEqual((hit["bpm"], hit["key_camelot"]), (130, "8A"))
+
+    def test_half_and_double_time_inside_tags_need_no_heading(self):
+        html = real_page("Hubble", "Actress", 124, "G", "minor").replace("h1", "h4")
+        self.assertEqual(fetch_bpm.songbpm_validate(html, "Actress", "Hubble")[:2], (124, "6A"))
 
 
 class LookupTests(LookupTestCase):
