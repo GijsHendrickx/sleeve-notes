@@ -115,6 +115,9 @@ LOGIN_REDIRECT_URL = "/"
 ACCOUNT_LOGOUT_REDIRECT_URL = "/"
 ACCOUNT_EMAIL_VERIFICATION = "none"
 ACCOUNT_SIGNUP_FIELDS = ["username*"]  # Discogs doesn't return email; only username required
+# Discogs is the only way in: closes allauth's own sign-up, password and email
+# pages, which nothing links to but anyone could open.
+SOCIALACCOUNT_ONLY = True
 SOCIALACCOUNT_AUTO_SIGNUP = True
 SOCIALACCOUNT_LOGIN_ON_GET = True
 SOCIALACCOUNT_ADAPTER = "discogs_provider.adapter.DiscogsSocialAccountAdapter"

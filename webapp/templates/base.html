@@ -419,7 +419,7 @@
       <button type="button" class="btn btn-quiet h-7 px-2.5 text-[12px]"
               hx-get="{% url 'feedback:feedback' %}" hx-target="#modal-root">Feedback</button>
       {% endif %}
-      <span class="text-[13px] text-app-dim">{{ user.username }}</span>
+      <a href="{% url 'users:account' %}" class="text-[13px] text-app-dim hover:text-app-ink transition-colors">{{ user.username }}</a>
       <form method="post" action="{% url 'account_logout' %}">
         {% csrf_token %}
         <button type="submit" class="text-[13px] text-app-dim hover:text-app-ink transition-colors">Sign out</button>

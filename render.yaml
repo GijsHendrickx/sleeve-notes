@@ -3,6 +3,9 @@ databases:
     plan: basic-256mb
     postgresMajorVersion: "16"
     region: frankfurt
+    # Internal connections only. Without this line Render lets every IP address
+    # try the password.
+    ipAllowList: []
 
 services:
   - type: web

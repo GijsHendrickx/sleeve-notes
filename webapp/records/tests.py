@@ -2,7 +2,7 @@ from importlib.util import find_spec
 from unittest import skipUnless
 from unittest.mock import patch
 
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase
 
 from sleeve_notes.audio_analysis import youtube_match_score
 from sleeve_notes.fetch_bpm import (

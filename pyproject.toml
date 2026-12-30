@@ -45,6 +45,13 @@ audio = [
     "essentia==2.1b6.dev1438",
 ]
 
+[dependency-groups]
+# Tools for CI. Versions are fixed in uv.lock, like everything else.
+dev = [
+    "pip-audit>=2.9,<3",
+    "ruff>=0.17,<0.18",
+]
+
 [project.scripts]
 sleeve-notes = "sleeve_notes.cli:main"
 
@@ -53,6 +60,10 @@ packages = ["sleeve_notes"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
+# Real mistakes only (syntax errors, unused or undefined names), no style rules.
+select = ["E9", "F"]
 
 [tool.flake8]
 max-line-length = 100

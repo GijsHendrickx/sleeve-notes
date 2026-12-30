@@ -19,6 +19,11 @@ from core.models import LockHeld
 from records.jobs import enqueue_bpm_cascade, enqueue_discogs_sync
 
 
+# A Discogs export is a few hundred bytes per record, so this is far above any real
+# collection. Without a limit one upload can fill the disk.
+MAX_CSV_BYTES = 5 * 1024 * 1024
+
+
 def _trigger_response(content: str = "", *, status: int = 200) -> HttpResponse:
     """Empty 200 + HX-Trigger so the toast refreshes and the modal closes.
 
@@ -70,6 +75,8 @@ def discogs_import(request):
     upload = request.FILES.get("csv")
     if not upload or not upload.name:
         return _trigger_response("No CSV file selected.", status=400)
+    if upload.size > MAX_CSV_BYTES:
+        return _trigger_response("This file is too big for a Discogs export.", status=400)
     # Persist the upload outside the request lifecycle so the Q2 worker
     # subprocess can read it. The worker doesn't yet delete it — for now
     # these accumulate in .tmp/uploads/; cleanup is a manual sweep.

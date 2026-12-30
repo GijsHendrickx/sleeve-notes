@@ -9,11 +9,15 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && \
     rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml uv.lock README.md ./
 COPY sleeve_notes/ ./sleeve_notes/
 COPY webapp/ ./webapp/
 
-RUN pip install ".[audio]"
+# Exactly the versions in uv.lock, checked by hash: the same ones CI tested.
+RUN pip install "uv==0.13.1" && \
+    uv export --quiet --locked --no-dev --extra audio --no-emit-project -o /tmp/requirements.txt && \
+    pip install --require-hashes -r /tmp/requirements.txt && \
+    pip install --no-deps .
 
 WORKDIR /app/webapp
 

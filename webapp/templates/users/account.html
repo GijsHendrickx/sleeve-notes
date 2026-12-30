@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Account — {{ APP_NAME }}{% endblock %}
+{% block breadcrumb %}Account{% endblock %}
+
+{% block content %}
+<div class="max-w-[640px] mx-auto">
+  <h1 class="section-title mb-2">Delete account</h1>
+  <div class="card p-4 text-[13px]">
+    <p>
+      This deletes your account here with everything in it: your records, BPMs,
+      overrides, sleeve labels, feedback and the connection with Discogs. It
+      happens right away and can't be undone.
+    </p>
+    <p class="mt-2">
+      Your collection on Discogs doesn't change. You can withdraw the permission
+      for {{ APP_NAME }} there too, in the settings of your Discogs account.
+    </p>
+    {% if job_running %}
+    <p class="t-bad mt-3" role="alert">
+      A sync or BPM lookup is still running. Wait until it's done, then try again.
+    </p>
+    {% endif %}
+    <div class="flex items-center gap-2 mt-4">
+      <form method="post" action="{% url 'users:delete' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-ghost" style="color: var(--bad)">Delete my account</button>
+      </form>
+      <a href="{% url 'home' %}" class="btn btn-quiet">Cancel</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
