@@ -14,7 +14,7 @@ COPY sleeve_notes/ ./sleeve_notes/
 COPY webapp/ ./webapp/
 
 # Exactly the versions in uv.lock, checked by hash: the same ones CI tested.
-RUN pip install "uv==0.13.1" && \
+RUN pip install "uv==0.13.4" && \
     uv export --quiet --locked --no-dev --extra audio --no-emit-project -o /tmp/requirements.txt && \
     pip install --require-hashes -r /tmp/requirements.txt && \
     pip install --no-deps .

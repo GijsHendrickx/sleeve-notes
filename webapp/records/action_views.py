@@ -77,9 +77,9 @@ def discogs_import(request):
         return _trigger_response("No CSV file selected.", status=400)
     if upload.size > MAX_CSV_BYTES:
         return _trigger_response("This file is too big for a Discogs export.", status=400)
-    # Persist the upload outside the request lifecycle so the Q2 worker
-    # subprocess can read it. The worker doesn't yet delete it — for now
-    # these accumulate in .tmp/uploads/; cleanup is a manual sweep.
+    # Persist the upload outside the request lifecycle so the Q2 worker can
+    # read it. The worker deletes it when the job ends. That only works where
+    # both share a disk: on Render they are separate services and don't.
     uploads_dir = project_root() / ".tmp" / "uploads"
     uploads_dir.mkdir(parents=True, exist_ok=True)
     safe_name = upload.name.replace("/", "_").replace("\\", "_")

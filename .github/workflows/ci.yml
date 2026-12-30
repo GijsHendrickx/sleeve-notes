@@ -56,7 +56,7 @@ jobs:
         # Same steps as the Dockerfile, plus the dev tools. Fails when uv.lock
         # is behind pyproject.toml.
         run: |
-          pip install "uv==0.13.1"
+          pip install "uv==0.13.4"
           uv export --quiet --locked --extra audio --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
           pip install --require-hashes -r "$RUNNER_TEMP/requirements.txt"
           pip install --no-deps .
