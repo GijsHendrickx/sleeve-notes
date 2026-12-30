@@ -31,7 +31,9 @@ production. The point is: in a 3 AM panic, you read this file, not your terminal
 
 `.github/workflows/ci.yml` runs on every PR and on `main`: migrations
 complete, test suite against Postgres 16 on Python 3.14 (same as the
-Dockerfile), and `pip-audit`. Dependabot (`.github/dependabot.yml`) opens a
+Dockerfile), lint with Ruff, `pip-audit`, and a search for keys through the
+whole history with gitleaks. CI and the Docker image install exactly the
+versions in `uv.lock`. Dependabot (`.github/dependabot.yml`) opens a
 weekly PR for minor/patch bumps; majors come one by one.
 
 **Claude review** (`.github/workflows/claude-review.yml`) comments on every
@@ -107,6 +109,9 @@ After pause, when you want to deploy again:
 6. Push (or "Manual Deploy → Latest Commit" in the dashboard) to trigger the first build after resume.
 
 Sanity check after resume:
+- Database → Access Control shows no external IP addresses (`ipAllowList: []` in
+  `render.yaml`). To look into the database from your own computer, allow only
+  your own address there, for as long as you need it.
 - Web `/healthz` returns 200.
 - Without Basic Auth `/` returns 401, with it 200.
 - Worker logs show `Q Cluster … running`.
